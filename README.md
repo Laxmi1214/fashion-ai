@@ -1,4 +1,4 @@
-<img width="1895" height="845" alt="image" src="https://github.com/user-attachments/assets/05636834-576b-4504-9b18-f92302d7280d" /># 👗 AI-Based Fashion Recommendation System
+# 👗 AI-Based Fashion Recommendation System
 
 ## 📌 Overview
 
