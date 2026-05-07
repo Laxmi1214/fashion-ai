@@ -509,13 +509,13 @@ async function buildSuggestionResponse(fields) {
   };
 }
 
-async function buildGenerateLookResponse(fields, imageFileName) {
+async function buildGenerateLookResponse(fields, imageFileName = '') {
   const recommendations = await getRecommendations(fields);
 
   return {
     ...recommendations,
     upload: {
-      imageUrl: getUploadedImageUrl(imageFileName),
+      imageUrl: imageFileName ? getUploadedImageUrl(imageFileName) : '',
       imageName: imageFileName,
     },
   };
@@ -561,11 +561,7 @@ app.post('/api/garment-suggestions', async (req, res) => {
   }
 });
 
-app.post('/api/generate-look', upload.single('image'), async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: 'Please upload your image before generating a look.' });
-  }
-
+app.post('/api/generate-look', async (req, res) => {
   const validation = validatePayload(req.body);
 
   if (!validation.ok) {
@@ -573,7 +569,7 @@ app.post('/api/generate-look', upload.single('image'), async (req, res) => {
   }
 
   try {
-    const result = await buildGenerateLookResponse(validation.fields, req.file.filename);
+    const result = await buildGenerateLookResponse(validation.fields);
     return res.json(result);
   } catch (error) {
     const status = error.status || 500;

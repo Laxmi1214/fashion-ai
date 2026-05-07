@@ -232,15 +232,12 @@ function AppShell() {
         throw new Error('Please upload your image before generating your AI look.');
       }
 
-      const formData = new FormData();
-      formData.append('image', imageFile);
-      Object.entries(form).forEach(([key, value]) => {
-        formData.append(key, value);
-      });
-
       const response = await fetch('/api/generate-look', {
         method: 'POST',
-        body: formData,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(form),
       });
 
       const data = await readJsonResponse(response);
