@@ -6,6 +6,9 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': 'http://localhost:8787',
+      '/generated': 'http://localhost:8787',
+      '/uploads': 'http://localhost:8787',
+      '/garments': 'http://localhost:8787',
     },
   },
 });

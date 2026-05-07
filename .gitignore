@@ -1,6 +1,7 @@
 node_modules
 dist
 .env
+ml-service/__pycache__/
 uploads/*
 generated/*
 !uploads/.gitkeep

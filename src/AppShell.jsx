@@ -51,6 +51,24 @@ const hexColorNames = {
   '#f5f5dc': 'Beige',
 };
 
+async function readJsonResponse(response) {
+  const rawText = await response.text();
+
+  if (!rawText) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    const contentType = response.headers.get('content-type') || 'unknown response type';
+    const preview = rawText.replace(/\s+/g, ' ').slice(0, 120);
+    throw new Error(
+      `The app expected JSON from /api/generate-look, but received ${contentType}. Make sure the Express server is running with "npm run dev". Response preview: ${preview}`
+    );
+  }
+}
+
 function normalizeColorName(color) {
   const value = String(color || '').trim();
   const lowerValue = value.toLowerCase();
@@ -64,6 +82,44 @@ function normalizeColorName(color) {
   }
 
   return value;
+}
+
+function readSessionJson(key, fallback) {
+  const savedValue = sessionStorage.getItem(key);
+
+  if (!savedValue) {
+    return fallback;
+  }
+
+  try {
+    return JSON.parse(savedValue);
+  } catch {
+    sessionStorage.removeItem(key);
+    return fallback;
+  }
+}
+
+function normalizeTextList(value) {
+  if (Array.isArray(value)) {
+    return value.filter(Boolean).map(String);
+  }
+
+  if (value) {
+    return [String(value)];
+  }
+
+  return [];
+}
+
+function normalizeForm(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return initialForm;
+  }
+
+  return {
+    ...initialForm,
+    ...value,
+  };
 }
 
 function UploadField({ label, helper, fileName, preview, onChange }) {
@@ -89,14 +145,8 @@ function AppShell() {
   const [form, setForm] = useState(initialForm);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState(() => {
-    const savedResult = sessionStorage.getItem('dresscrush-result');
-    return savedResult ? JSON.parse(savedResult) : null;
-  });
-  const [submittedForm, setSubmittedForm] = useState(() => {
-    const savedForm = sessionStorage.getItem('dresscrush-form');
-    return savedForm ? JSON.parse(savedForm) : initialForm;
-  });
+  const [result, setResult] = useState(() => readSessionJson('dresscrush-result', null));
+  const [submittedForm, setSubmittedForm] = useState(() => normalizeForm(readSessionJson('dresscrush-form', initialForm)));
   const [imageFile, setImageFile] = useState(null);
   const [uploadedImage, setUploadedImage] = useState(() => sessionStorage.getItem('dresscrush-image') || '');
   const [uploadedImageName, setUploadedImageName] = useState(() => sessionStorage.getItem('dresscrush-image-name') || '');
@@ -193,8 +243,7 @@ function AppShell() {
         body: formData,
       });
 
-      const rawText = await response.text();
-      const data = rawText ? JSON.parse(rawText) : null;
+      const data = await readJsonResponse(response);
 
       if (!response.ok || !data) {
         throw new Error(data?.error || 'We could not generate your AI look right now. Please try again.');
@@ -493,6 +542,8 @@ function ResultsPage({
   onBack,
   error,
 }) {
+  const safeForm = normalizeForm(form);
+
   return (
     <main className="results-page">
       <section className="results-hero">
@@ -516,42 +567,26 @@ function ResultsPage({
             </div>
           ) : null}
           <ul className="submitted-list">
-            <li><strong>For</strong> {form.gender}</li>
-            <li><strong>Occasion</strong> {form.occasion}</li>
-            <li><strong>Vibe</strong> {form.vibe}</li>
-            <li><strong>Season</strong> {form.season}</li>
-            <li><strong>Budget</strong> {form.budget}</li>
-            <li><strong>Colors</strong> {form.colorPalette || 'No preference added'}</li>
-            <li><strong>Fit Notes</strong> {form.bodyType || 'No fit notes added'}</li>
-            <li><strong>Extra Notes</strong> {form.notes || 'No extra notes added'}</li>
+            <li><strong>For</strong> {safeForm.gender}</li>
+            <li><strong>Occasion</strong> {safeForm.occasion}</li>
+            <li><strong>Vibe</strong> {safeForm.vibe}</li>
+            <li><strong>Season</strong> {safeForm.season}</li>
+            <li><strong>Budget</strong> {safeForm.budget}</li>
+            <li><strong>Colors</strong> {safeForm.colorPalette || 'No preference added'}</li>
+            <li><strong>Fit Notes</strong> {safeForm.bodyType || 'No fit notes added'}</li>
+            <li><strong>Extra Notes</strong> {safeForm.notes || 'No extra notes added'}</li>
           </ul>
         </aside>
 
         <section className="results-main">
           {result?.recommendations?.length ? (
             <div className="results-card-grid">
-              {result.recommendations?.map((recommendation) => (
-                <article className="recommendation-card recommendation-card-page" key={recommendation.title}>
-                  <div className="recommendation-topline">
-                    <span>{recommendation.occasion}</span>
-                    <span>{recommendation.vibe}</span>
-                  </div>
-                  <h3>{recommendation.title}</h3>
-                  <div className="palette-list">
-                    {recommendation.palette.map((color) => (
-                      <span className="palette-pill" key={color}>{normalizeColorName(color)}</span>
-                    ))}
-                  </div>
-                  <ul className="piece-list">
-                    <li><strong>Top</strong> {recommendation.pieces.top}</li>
-                    <li><strong>Bottom</strong> {recommendation.pieces.bottom}</li>
-                    <li><strong>Footwear</strong> {recommendation.pieces.footwear}</li>
-                    <li><strong>Outerwear</strong> {recommendation.pieces.outerwear}</li>
-                    <li><strong>Accessories</strong> {recommendation.pieces.accessories.join(', ')}</li>
-                  </ul>
-                  <p className="recommendation-tip"><strong>Styling tip:</strong> {recommendation.stylingTip}</p>
-                  <p className="recommendation-note">{recommendation.confidenceNote}</p>
-                </article>
+              {result.recommendations?.map((recommendation, index) => (
+                <RecommendationCard
+                  key={`${recommendation?.title || 'recommendation'}-${index}`}
+                  recommendation={recommendation}
+                  index={index}
+                />
               ))}
             </div>
           ) : (
@@ -564,6 +599,40 @@ function ResultsPage({
         </section>
       </section>
     </main>
+  );
+}
+
+function RecommendationCard({ recommendation, index }) {
+  const pieces = recommendation?.pieces || {};
+  const palette = normalizeTextList(recommendation?.palette);
+  const accessories = normalizeTextList(pieces.accessories);
+
+  return (
+    <article className="recommendation-card recommendation-card-page">
+      <div className="recommendation-topline">
+        <span>{recommendation?.occasion || 'Styled Look'}</span>
+        <span>{recommendation?.vibe || 'Personalized'}</span>
+      </div>
+      <h3>{recommendation?.title || `Outfit Recommendation ${index + 1}`}</h3>
+      {palette.length ? (
+        <div className="palette-list">
+          {palette.map((color) => (
+            <span className="palette-pill" key={color}>{normalizeColorName(color)}</span>
+          ))}
+        </div>
+      ) : null}
+      <ul className="piece-list">
+        <li><strong>Top</strong> {pieces.top || 'Not specified'}</li>
+        <li><strong>Bottom</strong> {pieces.bottom || 'Not specified'}</li>
+        <li><strong>Footwear</strong> {pieces.footwear || 'Not specified'}</li>
+        <li><strong>Outerwear</strong> {pieces.outerwear || 'None needed'}</li>
+        <li><strong>Accessories</strong> {accessories.length ? accessories.join(', ') : 'Not specified'}</li>
+      </ul>
+      {recommendation?.stylingTip ? (
+        <p className="recommendation-tip"><strong>Styling tip:</strong> {recommendation.stylingTip}</p>
+      ) : null}
+      {recommendation?.confidenceNote ? <p className="recommendation-note">{recommendation.confidenceNote}</p> : null}
+    </article>
   );
 }
 
