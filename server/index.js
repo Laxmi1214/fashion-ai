@@ -184,7 +184,7 @@ function buildPrompt(fields) {
 
 async function getRecommendations(fields) {
   const apiKey = process.env.GROQ_API_KEY;
-  const model = process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
+  const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
   const supportsJsonSchema = structuredOutputModels.has(model);
 
   if (!apiKey) {
